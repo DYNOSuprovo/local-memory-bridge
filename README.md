@@ -166,7 +166,7 @@ Logs without stable session/message identities or an unambiguous timestamp fallb
 
 Antigravity checkpointed/no-WAL sources use immutable reads without creating sidecars. WAL sources use the SQLite backup API and require existing SHM. Missing SHM, unknown schemas and corrupt payloads fail explicitly. Live WAL reads use existing shared-memory coordination. Local source DB/WAL hash evidence is in `docs/antigravity-compatibility.json`; counts can change as apps create chats.
 
-Secret/medical patterns trigger redaction/quarantine before indexing. Detection cannot find every secret or patient identifier. Quarantined records are unavailable to MCP even via guessed IDs. User-side review/inclusion is explicit:
+Secret/medical patterns trigger redaction/quarantine before indexing. Detection covers common key formats, `name=value` credentials (including names such as `DB_PASSWORD` and `client_secret`), URL passwords and common Arabic labels. It cannot find every secret or patient identifier, and records saved by an older version are not rescanned. Quarantined records are unavailable to MCP even via guessed IDs. User-side review/inclusion is explicit:
 
 ```powershell
 .\.venv\Scripts\lmb.exe --project shared quarantine
@@ -186,7 +186,7 @@ Secret/medical patterns trigger redaction/quarantine before indexing. Detection 
 
 Portable backups use interactive passwords (12+ characters), standard scrypt and authenticated encryption. Restore requires a new destination and validates key/schema/database before writing. A raw database copy without its DPAPI key is not portable. Losing the DPAPI context and any portable backup/password is unrecoverable.
 
-Draft schema v1 stores migrate transactionally to v2, after an encrypted `pre-v2-*.backup`. Newer unsupported schemas refuse writes. V2 authenticates quarantine state as well as record contents/metadata.
+Draft schema v1 stores migrate transactionally to v2, after an encrypted `pre-v2-*.backup`. Newer unsupported schemas refuse writes. When a release changes how words are normalized, the search index is rebuilt once, the first time the vault is opened. Update every client that shares the vault together: a client still running an older version keeps writing old-style index entries. V2 authenticates quarantine state as well as record contents/metadata.
 
 Forget removes the selected record, linked derivatives/history/index entries and creates a keyed tombstone against re-import. It cannot identify unlinked semantic copies. Original histories, previous exports/backups and physical SSD remnants are not erased.
 

@@ -14,6 +14,8 @@ from .errors import VaultError
 from .locking import startup_lock
 
 SCHEMA = 2
+# Raise this whenever normalize() or tokens() changes, so existing vaults are reindexed on open.
+INDEX = 1
 KINDS = {"note", "decision", "preference", "conversation", "task", "handoff", "import_plan"}
 STATUSES = {"proposed", "historical", "todo", "doing", "done", "dropped", "user-confirmed"}
 
@@ -135,6 +137,7 @@ class Vault:
                         "UPDATE meta SET v=? WHERE k='check'",
                         (self.cipher.seal({"schema": SCHEMA}, b"lmb-check-v1"),),
                     )
+                self._reindex()
                 self.db.execute(f"PRAGMA user_version={SCHEMA}")
         except Exception:
             self.db.close()
@@ -188,8 +191,32 @@ class Vault:
                 raise VaultError("record_unavailable")
             return self._read(row)
 
+    def _reindex(self):
+        """Rebuild search terms written under older normalization rules, inside the open transaction."""
+        row = self.db.execute("SELECT v FROM meta WHERE k='index'").fetchone()
+        if row and self.cipher.open(row[0], b"lmb-index-v1").get("index") == INDEX:
+            return
+        self.db.execute("DELETE FROM terms")
+        for (rid,) in self.db.execute("SELECT id FROM records WHERE quarantine=0").fetchall():
+            row = self.db.execute(
+                "SELECT id,scope,rev,payload,quarantine FROM records WHERE id=?", (rid,)
+            ).fetchone()
+            try:
+                record = self._read(row)
+            except VaultError:
+                # Reading this record already fails explicitly; it must not lock every other one.
+                continue
+            self._add_terms(row[1], rid, record["content"], record["kind"] == "import_plan")
+        self.db.execute(
+            "INSERT OR REPLACE INTO meta VALUES('index',?)",
+            (self.cipher.seal({"index": INDEX}, b"lmb-index-v1"),),
+        )
+
     def _terms(self, scope, rid, content, quarantine):
         self.db.execute("DELETE FROM terms WHERE rid=?", (rid,))
+        self._add_terms(scope, rid, content, quarantine)
+
+    def _add_terms(self, scope, rid, content, quarantine):
         if not quarantine:
             self.db.executemany(
                 "INSERT INTO terms VALUES(?,?,?)",
