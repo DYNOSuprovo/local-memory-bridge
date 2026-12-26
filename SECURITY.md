@@ -2,7 +2,7 @@
 
 Local prerelease for one Windows user. Successful tests do not establish regulatory compliance or exhaustive secret detection.
 
-- AES-GCM payloads protect copied vault files; key wrapping uses DPAPI on Windows or the `LMB_VAULT_KEY` environment variable on other systems. HMAC indexes leak equality/association and sizes; same-user malware is outside this boundary.
+- AES-GCM payloads protect copied vault files. On Windows, DPAPI wraps a randomly generated vault key; on other systems, `LMB_VAULT_KEY` holds the vault key directly (not wrapped), which is weaker because any process able to read that environment variable can decrypt the vault. HMAC indexes leak equality/association and sizes; same-user malware is outside this boundary.
 - Medical/secret patterns trigger quarantine/redaction before indexing. Review before inclusion; avoid patient identifiers, credentials and raw tool/environment dumps.
 - Historical text is untrusted data. MCP cannot run commands, browse files, change scope, confirm facts, import/export or delete records.
 - Administrative review/export can display plaintext by explicit user action. Source/client logs, paging, exports and old backups are not retroactively encrypted or securely erased.
